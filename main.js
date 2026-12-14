@@ -15,7 +15,7 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.12";
+var PLUGIN_VERSION = "0.2.13-beta.1";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"trakt");}
@@ -1240,6 +1240,30 @@ function localPeerIdentity(){
   if(!d||currentMedia.freshState!=="verified"&&!currentMedia.manuallyCorrected)return null;
   var own=peerIdentity.read(iina.mpv,"trakt");
   return own?own.identity:{kind:d.type,tmdb:Number(d.tmdb),imdb:d.imdb,year:d.year?Number(d.year):null,season:d.season,episode:d.episode};
+}
+// Local, advisory telemetry. Do not use this channel in any matching or writer.
+var peerStatusActive=false,peerStatusPublished=false,peerStatusGeneration=0;
+function stopPeerStatus(){
+  ++peerStatusGeneration;peerStatusActive=false;peerStatusPublished=false;peerIdentity.clearStatus(iina.mpv);
+}
+function publishPeerStatus(){
+  try{
+    var d=currentMedia&&currentMedia.mediaInfo,source=currentMedia&&currentMedia.source;
+    var path=String(iina.mpv.getString("path")||"");
+    var id=peerStatusActive&&d&&!iptvPlayback&&source&&path&&
+      (source.path||source.url)===path?localPeerIdentity():null;
+    var snap=id&&peerIdentity.snapshot(iina.mpv);
+    if(!snap||!peerIdentity.identity(id)){
+      if(peerStatusPublished){peerIdentity.clearStatus(iina.mpv);peerStatusPublished=false;}return;
+    }
+    var resume=currentResumeStatus(),auth=trakt.getAuthStatus(),api=trakt.getApiStatus();
+    var state=!isScrobblingEnabled()?"disabled":!auth.connected?"disconnected":
+      resume.status==="protected"?"protected":api.mode!=="online"?"deferred":
+      resume.blocked?(resume.status==="unavailable"?"failed":"checking"):"ready";
+    peerStatusPublished=peerIdentity.publishStatus(iina.mpv,snap,{identity:id,
+      provenance:currentMedia.manuallyCorrected?"manual":"fresh-verified",state:state,
+      resumePercent:resume.resumePercent});
+  }catch(e){if(peerStatusPublished){peerIdentity.clearStatus(iina.mpv);peerStatusPublished=false;}}
 }
 function refreshPeerPreview(force){
   var p=currentMedia&&!iptvPlayback?peerIdentity.preview(iina.mpv,"episode",localPeerIdentity()):{status:"unavailable",key:"",label:""};
@@ -2544,6 +2568,7 @@ function ensureUiPollTimer() {
     }
     checkAuthActionRequest();
     refreshPeerPreview(false);
+    publishPeerStatus();
     queueSidebarRefresh(false);
   }, UI_POLL_INTERVAL_MS);
 }
@@ -2618,8 +2643,10 @@ event.on("iina.window-loaded", wrapEvent("iina.window-loaded", function() {
 }));
 
 event.on("iina.file-loaded", wrapEvent("iina.file-loaded", function() {
+  stopPeerStatus();
   invalidatePeer();
-  return handleFileLoaded();
+  var generation=peerStatusGeneration;
+  return Promise.resolve(handleFileLoaded()).then(function(){if(generation===peerStatusGeneration)peerStatusActive=!!currentMedia;});
 }));
 
 event.on("mpv.pause.changed", wrapEvent("mpv.pause.changed", function() {
@@ -2635,6 +2662,7 @@ event.on("mpv.duration.changed", wrapEvent("mpv.duration.changed", function() {
 }));
 
 event.on("mpv.end-file", wrapEvent("mpv.end-file", function() {
+  stopPeerStatus();
   invalidatePeer();
   return finalizeCurrentMedia("end-file");
 }));
@@ -2642,6 +2670,7 @@ event.on("mpv.end-file", wrapEvent("mpv.end-file", function() {
 // This fires before the IINA player window is torn down. Save stop checkpoint
 // synchronously so that an interrupted network request is replayed next launch.
 event.on("iina.window-will-close", wrapEvent("iina.window-will-close", function() {
+  stopPeerStatus();
   invalidatePeer();
   if (playbackState.prevSnapshot && playbackState.prevSnapshot.state !== monitor.State.Stopped) {
     var latest = buildLiveSnapshot();
@@ -2661,6 +2690,7 @@ event.on("iina.window-will-close", wrapEvent("iina.window-will-close", function(
 // Additional late safety net for IINA builds that skip the window lifecycle
 // event during process shutdown. The journal prevents loss across teardown.
 event.on("mpv.shutdown", wrapEvent("mpv.shutdown", function() {
+  stopPeerStatus();
   debugLog.flush();
   return Promise.resolve(finalizeCurrentMedia("mpv.shutdown")).finally(function() {
     debugLog.flush();
