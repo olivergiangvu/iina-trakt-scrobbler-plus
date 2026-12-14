@@ -46,4 +46,22 @@ function read(mpv,peer,now=Date.now()){
     return v?{identity:v,source:r.source,issued:r.issued}:null;
   }catch(e){return null;}
 }
-module.exports={snapshot,same,identity,clear,publish,read};
+
+// Read-only preview: no provider request, no raw media path, no writer.
+function claimKey(p){
+  return p&&p.source&&p.identity?sha256(JSON.stringify([p.source.digest,p.source.entry,p.issued,p.identity])):"";
+}
+function conflict(a,b){
+  if(!a||!b)return false;
+  return a.kind!==b.kind||a.tmdb!==b.tmdb||!!(a.imdb&&b.imdb&&a.imdb!==b.imdb)||
+    !!(a.year&&b.year&&a.year!==b.year)||(a.kind==="episode"&&(a.season!==b.season||a.episode!==b.episode));
+}
+function preview(mpv,peer,local,now=Date.now()){
+  const p=read(mpv,peer,now);
+  if(!p)return {status:"unavailable",key:"",label:""};
+  const v=p.identity, own=identity(local);
+  const label=(v.kind==="episode"?"TV · S"+String(v.season).padStart(2,"0")+"E"+String(v.episode).padStart(2,"0"):"Movie")+
+    (v.year?" · "+v.year:"")+" · TMDB "+v.tmdb;
+  return {status:own?(conflict(own,v)?"conflict":"same"):"available",key:claimKey(p),label};
+}
+module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview};
