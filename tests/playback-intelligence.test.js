@@ -78,3 +78,17 @@ let releaseLookup;ctx.trakt.getPlaybackStatusIdentity=()=>new Promise(r=>release
  assert.equal(ordinary.peerStatusProof.identity.tmdb,32);
  console.log("PASS: ordinary matched playback telemetry and stale preflight protection");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const diag=mock();
+assert.equal(p.inspectStatus(diag,id,t).reason,"no-peer-record");
+assert.equal(p.inspectStatus(diag,null,t).reason,"local-identity-unavailable");
+assert(p.publishStatus(diag,p.snapshot(diag),value,t));
+assert.equal(p.inspectStatus(diag,id,t+1).reason,"received");
+assert.equal(p.inspectStatus(diag,{...id,episode:5},t+1).reason,"identity-conflict");
+assert.equal(p.inspectStatus(diag,id,t+8000).reason,"record-expired");
+diag.props["playlist/0/id"]="9";
+assert.equal(p.inspectStatus(diag,id,t+1).reason,"different-playback-entry");
+p.suspend();assert.equal(p.inspectStatus(dead,id,t).reason,"transport-suspended");assert.equal(nativeCalls,0);p.resume();
+console.log("PASS: bounded receiver diagnostics preserve identity and teardown safeguards");
+assert(main.includes('peerStatusDiagnostic=peerStatusPublished?"published":"mpv-write-not-confirmed"'));
+assert(main.includes('peerStatusDiagnostic: peerStatusDiagnostic'));
