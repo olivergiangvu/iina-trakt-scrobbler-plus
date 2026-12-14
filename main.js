@@ -18,8 +18,8 @@ var debugLogBuffer = require("./debug-log-buffer.js");
 var PLUGIN_VERSION = "0.2.11-beta.2";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
-var pendingPeerReview=null;
-function clearPeerReview(){pendingPeerReview=null;}
+var pendingPeerReview=null,peerReviewEpoch=0;
+function clearPeerReview(){pendingPeerReview=null;++peerReviewEpoch;}
 function peerReviewCurrent(review){
   if(!review||pendingPeerReview!==review||currentMedia!==review.target||iptvPlayback)return false;
   var latest=peerIdentity.read(iina.mpv,"episode");
@@ -1234,7 +1234,7 @@ async function lookupCorrectionReference(reference) {
 async function useEpisodePeer(){
   var target=currentMedia,peer=peerIdentity.read(iina.mpv,"episode");
   if(!target||!target.mediaInfo||iptvPlayback||!peer){importantOsd("No current EP+ confirmed VOD identity");return;}
-  var generation=++peerGeneration,v=peer.identity,source=getCurrentSource();
+  var generation=++peerGeneration,reviewEpoch=++peerReviewEpoch,v=peer.identity,source=getCurrentSource();
   var picked=playbackIdentity.identify(source,parser,streamSource);
   var ext=freshIdentity.inspect(source,picked.episodeRoute||null);
   if(picked.iptvMode||ext&&ext.conflict||ext&&(
@@ -1249,7 +1249,7 @@ async function useEpisodePeer(){
     importantOsd("EP+ match conflicts with authenticated AIO identity");return;
   }
   var checked=await trakt.resolveFreshIdentity(v),latest=peerIdentity.read(iina.mpv,"episode");
-  if(!checked||v.year&&checked.year!==v.year||generation!==peerGeneration||target!==currentMedia||iptvPlayback||
+  if(!checked||v.year&&checked.year!==v.year||generation!==peerGeneration||reviewEpoch!==peerReviewEpoch||target!==currentMedia||iptvPlayback||
      !latest||latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){
     importantOsd("EP+ match could not be verified");return;
   }
@@ -1306,6 +1306,10 @@ async function applyCorrectionChoice(traktId, season, episode) {
     var canApply=function(){return shareTarget===currentMedia&&shareGeneration===peerGeneration&&mediaKey===currentMediaKey()&&(!review||peerReviewCurrent(review));};
     await trakt.applyMatchOverride(mediaInfo, chosenId, canApply);
     if (!canApply()) {
+      if(shareTarget===currentMedia&&shareGeneration===peerGeneration&&review&&pendingPeerReview===review){
+        correctionState=Object.assign(cloneCorrectionState(correctionState),{busy:false,results:[],error:"EP+ identity changed or expired during verification. Import again."});
+        clearPeerReview();queueSidebarRefresh(false);
+      }
       return;
     }
 
