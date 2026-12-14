@@ -2,9 +2,9 @@
 
 Track movies and episodes in Trakt when watching with IINA, including supported streams whose filenames are not readable.
 
-[![Stable](https://img.shields.io/badge/Stable-v0.2.10-blue)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.10) [![CI](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml/badge.svg)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml)
+[![Stable](https://img.shields.io/badge/Stable-v0.2.11-blue)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.11) [![CI](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml/badge.svg)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml)
 
-[Download](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.10) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v0.2.10.md)
+[Download](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.11) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v0.2.11.md)
 
 ## What you get
 
@@ -12,6 +12,7 @@ Track movies and episodes in Trakt when watching with IINA, including supported 
 - Trakt watched history and resume checkpoints, with retry protection for interrupted stop requests.
 - Manual matching when a title is ambiguous; learned verified series matches for later episodes.
 - Trakt+ sidebar with connection status, playback identity and sync queue.
+- Optional verified match exchange with [Episode Info Plus](https://github.com/olivergiangvu/iina-episode-info-plus).
 - IPTV Live/Catch-up exclusion from Trakt scrobbling; EPG display requires a compatible AIOIINABridge companion.
 
 ## Install in IINA
@@ -38,7 +39,7 @@ Check the matched title before watching. If it is wrong, use Manual Correction, 
 
 ## Updates and help
 
-Update the same Plus plugin through IINA or install the newer stable package over it. Keep your settings and saved stop queue; quit and reopen IINA after installation. See the [user guide](docs/USER-GUIDE.md) for resume, manual matching and troubleshooting. The optional companion app is separate; see [AIO identity handoff](docs/AIO_IDENTITY_HANDOFF.md).
+Update the same Plus plugin through IINA or install the newer stable package over it. Keep your settings and saved stop queue; quit and reopen IINA after installation. See the [user guide](docs/USER-GUIDE.md) for resume, manual matching and troubleshooting. See [Shared Identity with Episode Info+](docs/SHARED-IDENTITY.md) for optional plugin interoperability. The optional companion app is separate; see [AIO identity handoff](docs/AIO_IDENTITY_HANDOFF.md).
 
 ## About
 
