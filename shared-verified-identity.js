@@ -25,11 +25,12 @@ function identity(x){
 }
 function slot(peer){return ["episode","trakt"].includes(peer)?prefix+peer:null;}
 function clear(mpv,peer){try{const key=slot(peer);if(key)mpv.set(key,"");}catch(e){}}
+function safeLabel(s){return typeof s==="string"?s.replace(/[\x00-\x1f\x7f]/g," ").trim().slice(0,180):"";}
 function publish(mpv,peer,source,x,now=Date.now()){
   const key=slot(peer),v=identity(x);
   if(!key||!v||!same(source,snapshot(mpv)))return false;
   try{
-    const raw=JSON.stringify({schema:1,provenance:"user-confirmed",peer,source,issued:now,expires:now+ttl,identity:v});
+    const raw=JSON.stringify({schema:1,provenance:"user-confirmed",peer,source,issued:now,expires:now+ttl,identity:v,label:safeLabel(x.label)});
     mpv.set(key,raw);
     return mpv.getString(key)===raw;
   }catch(e){return false;}
@@ -43,7 +44,7 @@ function read(mpv,peer,now=Date.now()){
        !integer(r.issued,0,Number.MAX_SAFE_INTEGER)||r.issued>now||r.expires!==r.issued+ttl||
        r.expires<=now||!same(r.source,snapshot(mpv)))return null;
     const v=identity(r.identity);
-    return v?{identity:v,source:r.source,issued:r.issued}:null;
+    return v?{identity:v,source:r.source,issued:r.issued,label:safeLabel(r.label)}:null;
   }catch(e){return null;}
 }
 
@@ -60,7 +61,7 @@ function preview(mpv,peer,local,now=Date.now()){
   const p=read(mpv,peer,now);
   if(!p)return {status:"unavailable",key:"",label:""};
   const v=p.identity, own=identity(local);
-  const label=(v.kind==="episode"?"TV · S"+String(v.season).padStart(2,"0")+"E"+String(v.episode).padStart(2,"0"):"Movie")+
+  const label=(p.label?p.label+" · ":"")+(v.kind==="episode"?"TV · S"+String(v.season).padStart(2,"0")+"E"+String(v.episode).padStart(2,"0"):"Movie")+
     (v.year?" · "+v.year:"")+" · TMDB "+v.tmdb;
   return {status:own?(conflict(own,v)?"conflict":"same"):"available",key:claimKey(p),label};
 }
