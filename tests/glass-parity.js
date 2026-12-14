@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const source=fs.readFileSync(path.resolve(__dirname,"../sidebar.html"),"utf8");
 const manifest=require("../Info.json");
-const versions={"0.2.9":35,"0.2.9-beta.7":36,"0.2.9-beta.8":37,"0.2.9-beta.9":38,"0.2.9-beta.10":39,"0.2.9-beta.11":40,"0.2.10":41,"0.2.11-beta.1":42,"0.2.11":43,"0.2.12-beta.1":44,"0.2.12":45,"0.2.13-beta.1":46,"0.2.13-beta.2":47,"0.2.13-beta.3":48};
+const versions={"0.2.9":35,"0.2.9-beta.7":36,"0.2.9-beta.8":37,"0.2.9-beta.9":38,"0.2.9-beta.10":39,"0.2.9-beta.11":40,"0.2.10":41,"0.2.11-beta.1":42,"0.2.11":43,"0.2.12-beta.1":44,"0.2.12":45,"0.2.13-beta.1":46,"0.2.13-beta.2":47,"0.2.13-beta.3":48,"0.2.13-beta.4":49};
 assert.equal(manifest.ghVersion,versions[manifest.version],"Known Trakt+ stable or beta manifest");
 for(const t of [
  "--plus-glass-panel:rgba(16,22,32,.14)",
