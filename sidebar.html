@@ -1601,7 +1601,7 @@
         }
 
         var p=playback.matchProvenance||{};
-        setText("match-provenance",p.label ? "Match source: "+p.label : "");
+        setText("match-provenance",p.label ? "Match source: "+p.label+(playback.peerStatusDiagnostic?" · EP+ status: "+playback.peerStatusDiagnostic:"") : "");
         setHidden("match-provenance",!playback.available||!p.label);
         var resume = playback.resumeProtection || {};
         var blocked = playback.available && !!resume.blocked;
