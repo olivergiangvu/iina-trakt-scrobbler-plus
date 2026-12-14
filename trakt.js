@@ -2164,7 +2164,9 @@ async function lookupCorrectionReference(mediaInfo, reference) {
 	return null;
 }
 
-async function applyMatchOverride(mediaInfo, candidate) {
+async function applyMatchOverride(mediaInfo, candidate, stillCurrent) {
+  function guard(){if(stillCurrent&&!stillCurrent())throw new Error("Shared match expired or playback changed");}
+  guard();
 	if (!mediaInfo || !mediaInfo.type) {
 		throw new Error("No media is available to override.");
 	}
@@ -2197,8 +2199,10 @@ async function applyMatchOverride(mediaInfo, candidate) {
 			);
 		}
 
+		guard();
 		bucket[key] = createVerifiedEpisodeCacheEntry(traktId, mediaInfo, null, "manual");
 	} else if (mediaInfo.type === "movie") {
+		guard();
 		bucket[key] = { trakt: traktId, manual: true };
 	} else {
 		throw new Error("Unsupported media type for override.");
@@ -2630,7 +2634,7 @@ async function getSharedCorrectionIdentity(kind,traktId,season,episode){
     season:kind==="episode"?season:null,episode:kind==="episode"?episode:null};
   // independently recheck exact external ID and episode before publishing
   var checked=await resolveFreshIdentity(v);
-  return checked&&checked.trakt===traktId?v:null;
+  return checked&&checked.trakt===traktId?Object.assign(v,{label:checked.title}):null;
 }
 
 module.exports = {

@@ -2,9 +2,9 @@
 
 Track movies and episodes in Trakt when watching with IINA, including supported streams whose filenames are not readable.
 
-[![Stable](https://img.shields.io/badge/Stable-v0.2.11-blue)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.11) [![CI](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml/badge.svg)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml)
+[![Stable](https://img.shields.io/badge/Stable-v0.2.12-blue)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.12) [![CI](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml/badge.svg)](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/actions/workflows/test.yml)
 
-[Download](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.11) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v0.2.11.md)
+[Download](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.12) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v0.2.12.md)
 
 ## What you get
 
@@ -14,6 +14,8 @@ Track movies and episodes in Trakt when watching with IINA, including supported 
 - Trakt+ sidebar with connection status, playback identity and sync queue.
 - Optional verified match exchange with [Episode Info Plus](https://github.com/olivergiangvu/iina-episode-info-plus).
 - IPTV Live/Catch-up exclusion from Trakt scrobbling; EPG display requires a compatible AIOIINABridge companion.
+
+- Assisted matching: discover a confirmed companion match directly in the sidebar, verify it explicitly, and review before replacing an existing identity.
 
 ## Install in IINA
 

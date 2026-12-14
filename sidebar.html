@@ -900,6 +900,14 @@
       </div>
     </section>
 
+    <section id="peer-assist" class="section" hidden>
+      <div class="section-head"><p class="section-label">Episode Info+ match</p></div>
+      <div class="section-body">
+        <p id="peer-assist-label" class="caption"></p>
+        <p id="peer-assist-status" class="caption" role="status" aria-live="polite"></p>
+        <button id="peer-assist-use" class="secondary" type="button">Verify &amp; review</button>
+      </div>
+    </section>
     <section id="correction-section" class="section" hidden>
       <div class="section-head">
         <p class="section-label">Correct Match</p>
@@ -1929,7 +1937,8 @@
               requestAction("choose_correction", {
                 trakt: result.trakt,
                 season: position.season,
-                episode: position.episode
+                episode: position.episode,
+                peerReviewKey: correction.peerReviewKey || ""
               });
             };
 
@@ -1997,6 +2006,15 @@
         setHidden("provider-version", !version);
       }
 
+      var peerAssist={status:"unavailable",key:""};
+      function renderPeerAssist(){
+        var d=peerAssist,b=document.getElementById("peer-assist-use");
+        setHidden("peer-assist",!d.key||d.status==="unavailable");
+        setText("peer-assist-label",d.label||"");
+        setText("peer-assist-status",d.message||(d.status==="conflict"?"Different from current identity. Review before changing.":d.status==="same"?"Matches current identity.":"Available · Trakt verification required."));
+        b.disabled=!!d.busy||!d.key||d.status==="same";
+        b.textContent=d.busy?"Verifying…":"Verify & review";
+      }
       function render() {
         renderAuth();
         renderPlayback();
@@ -2006,6 +2024,7 @@
         renderCorrection();
         renderHistory();
         renderProvider();
+        renderPeerAssist();
       }
 
       bindAction("connect-button", "connect");
@@ -2014,6 +2033,7 @@
       bindStatusOsdToggle("status-osd-toggle");
       bindSelectableInput("device-code");
       bindAction("open-correction-button", "open_correction");
+      bindLocalAction("peer-assist-use",function(){if(!peerAssist.key||peerAssist.busy||peerAssist.status==="same")return;peerAssist.busy=true;renderPeerAssist();send("use_episode_peer",{key:peerAssist.key});});
       bindLocalAction("restore-remote-resume", function() {
         if (!stateReady || !state.playback || !state.playback.resumeProtection ||
             !state.playback.resumeProtection.canRestore) return;
@@ -2131,6 +2151,7 @@
           setText("diagnostics-feedback", reply && reply.message || "Copy finished.");
           setHidden("diagnostics-feedback", false);
         });
+        iina.onMessage("peer_availability",function(d){peerAssist=d||{status:"unavailable",key:""};renderPeerAssist();});
         iina.onMessage("state", function (payload) {
           var nextState = payload || state;
           var nextAuth = nextState.auth || {};

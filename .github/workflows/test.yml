@@ -91,9 +91,9 @@ jobs:
       - name: Strict show identity and cached remake regression
         run: node tests/night-manager-show-identity.js
       - name: Shared verified identity protocol
-        run: node tests/shared-verified-identity.test.js
+        run: node tests/shared-verified-identity.test.js && node tests/assisted-identity-ux.test.js
       - name: Full regression and installable beta package
-        if: github.event_name == 'pull_request' && github.head_ref == 'beta/shared-verified-identity'
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'beta/')
         run: |
           set -euo pipefail
           for t in tests/*.js; do node "$t"; done
@@ -114,7 +114,7 @@ jobs:
           console.log("Verified "+seen.size+" transitive JS modules");
           NODE
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.head_ref == 'beta/shared-verified-identity'
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'beta/')
         with:
           name: trakt-plus-ci-package
           path: dist/*.iinaplgz
