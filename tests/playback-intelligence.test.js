@@ -1,0 +1,39 @@
+"use strict";
+const assert=require("node:assert/strict"),p=require("../shared-verified-identity.js"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+function mock(){const props={path:"https://example.invalid/video?token=secret","playlist/0/id":"3"};return {props,getString:k=>props[k]||"",getNumber:k=>k==="duration"?1800:0,set:(k,v)=>props[k]=v};}
+const m=mock(),other=mock(),t=1000000,id={kind:"episode",tmdb:32,imdb:"tt1234567",season:2,episode:3},source=p.snapshot(m);
+const value={identity:id,provenance:"fresh-verified",state:"protected",resumePercent:42};
+assert(p.publishStatus(m,source,value,t));
+assert.deepEqual(p.readStatus(m,id,t+1),{state:"protected",provenance:"fresh-verified",resumePercent:42});
+assert.equal(p.readStatus(m,{...id,episode:4},t+1).state,"conflict");
+assert.equal(p.readStatus(m,{...id,episode:4},t+1).resumePercent,null);
+assert.equal(p.readStatus(m,null,t+1),null);
+assert.equal(p.readStatus(m,id,t+8000),null);
+assert.equal(p.readStatus(other,id,t+1),null);
+assert.equal(p.read(m,"trakt",t+1),null,"Status is never an import claim");
+assert(!JSON.stringify(m.props["user-data/iina-plus-status-v1/trakt"]).includes("secret"));
+m.props["playlist/0/id"]="4";assert.equal(p.readStatus(m,id,t+1),null);
+assert(!p.publishStatus(m,source,value,t+1));
+m.props["playlist/0/id"]="3";assert(!p.publishStatus(m,source,{...value,provenance:"unverified"},t+1));
+assert(p.publishStatus(m,source,{...value,resumePercent:"42"},t+1));
+assert.equal(p.readStatus(m,id,t+2).resumePercent,null);
+p.clearStatus(m);assert.equal(p.readStatus(m,id,t+2),null);
+const main=fs.readFileSync(path.join(__dirname,"../main.js"),"utf8");
+console.log("PASS: advisory status exact identity, expiry, conflict, player isolation, no import claim");
+
+assert(main.includes('resume=currentResumeStatus()'));
+assert(main.includes('if(currentMedia.manuallyCorrected)'));
+assert(main.includes('id=confirmed?confirmed.identity:null;'));
+assert(main.includes('publishPeerStatus();'));
+assert(main.includes('generation===peerStatusGeneration'));
+const a=main.indexOf("var peerStatusActive="),b=main.indexOf("function refreshPeerPreview(",a);assert(a>=0&&b>a);
+let sent=[],clears=0;
+const ctx=vm.createContext({currentMedia:{source:{path:"video"},freshState:"verified",mediaInfo:{type:"episode",tmdb:32,imdb:"tt1234567",season:2,episode:3}},iptvPlayback:null,
+ iina:{mpv:{getString:()=> "video"}},peerIdentity:{identity:p.identity,snapshot:()=>({entry:"3"}),publishStatus:(m,s,v)=>{sent.push(v);return true;},clearStatus:()=>clears++,read:()=>null},
+ currentResumeStatus:()=>({status:"protected",blocked:true,resumePercent:42}),trakt:{getAuthStatus:()=>({connected:true}),getApiStatus:()=>({mode:"online"})},isScrobblingEnabled:()=>true});
+vm.runInContext(main.slice(a,b),ctx);
+ctx.peerStatusActive=true;ctx.publishPeerStatus();assert.equal(sent.at(-1).state,"protected");
+ctx.currentMedia.manuallyCorrected=true;ctx.publishPeerStatus();assert.equal(sent.length,1);assert.equal(clears,1);
+ctx.currentMedia.manuallyCorrected=false;ctx.iptvPlayback={};ctx.publishPeerStatus();assert.equal(sent.length,1);
+ctx.iptvPlayback=null;ctx.stopPeerStatus();ctx.publishPeerStatus();assert.equal(sent.length,1);
+console.log("PASS: publisher refuses IPTV, stale lifecycle and unproved manual selection");
