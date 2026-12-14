@@ -1,11 +1,16 @@
 var mediaFusion = require("./mediafusion-identity.js");
 var freshIdentity = require("./fresh-identity.js");
 var streamSource = require("./stream-source.js");
+var playbackIdentity = require("./playback-identity.js");
 // Shareable IINA playback diagnostics. Never include stream URLs, path tokens,
 // auth headers, query values (except IDs), or bearer credentials.
 function compact(value, max) {
   var v = String(value || "").replace(/[\x00-\x1f\x7f]/g, " ").trim();
   if (/^(https?|magnet):/i.test(v)) return "[URL redacted]";
+  // Signed CDN query tokens can leak through IINA filename (no URL prefix).
+  // Never include the value or any adjacent fragment, even after truncation.
+  if (/(?:^|[?&_*])(?:_?hmac|sign|signature|hdnts|cp|policy|key-pair-id|x-amz-signature)=/i.test(v))
+    return "[signed stream filename redacted]";
   // An IINA "filename" can be a DMM ID + ?h=<torrent-hash>&file=<name>.
   // Redact the full query, including infohash, while preserving safe filename.
   if (/[?&](?:h|hash|infohash|token|file|filename|torrent_name)=/i.test(v)) {
@@ -75,6 +80,10 @@ function build(source, parsed, target, version) {
       source: compact(p.parserSource, 48)
     },
     traktTarget: compact(target || ""),
+    playbackType: (function() {
+      var mode = playbackIdentity.xtreamMode(s);
+      return mode ? "xtream-" + mode : "";
+    })(),
     freshExternalId: (function(){
       var match=freshIdentity.inspect(s,mediaFusion.fromSource(s));
       return match ? {conflict:!!match.conflict,kind:match.kind,
