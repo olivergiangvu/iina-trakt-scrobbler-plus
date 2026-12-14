@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     name: Test, package and publish
     runs-on: ubuntu-latest
     steps:
@@ -92,6 +93,8 @@ jobs:
               sidebar.html preferences.html parser.iina.js; do
             unzip -Z1 "$OUTPUT" | grep -Fxq "$module"
           done
+          unzip -Z1 "$OUTPUT" | grep -Fxq shared-verified-identity.js
+          unzip -Z1 "$OUTPUT" | grep -Fxq aio-identity-sidecar.js
           ARCHIVE_VERSION="$(unzip -p "$OUTPUT" Info.json | node -e \
             'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).version))')"
           test "$ARCHIVE_VERSION" = "${{ steps.version.outputs.version }}"
