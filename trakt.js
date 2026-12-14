@@ -2164,7 +2164,9 @@ async function lookupCorrectionReference(mediaInfo, reference) {
 	return null;
 }
 
-async function applyMatchOverride(mediaInfo, candidate) {
+async function applyMatchOverride(mediaInfo, candidate, stillCurrent) {
+  function guard(){if(typeof stillCurrent==="function"&&!stillCurrent())throw new Error("Playback or confirmed match changed. Verify again.");}
+  guard();
 	if (!mediaInfo || !mediaInfo.type) {
 		throw new Error("No media is available to override.");
 	}
@@ -2197,8 +2199,10 @@ async function applyMatchOverride(mediaInfo, candidate) {
 			);
 		}
 
+		guard();
 		bucket[key] = createVerifiedEpisodeCacheEntry(traktId, mediaInfo, null, "manual");
 	} else if (mediaInfo.type === "movie") {
+		guard();
 		bucket[key] = { trakt: traktId, manual: true };
 	} else {
 		throw new Error("Unsupported media type for override.");
