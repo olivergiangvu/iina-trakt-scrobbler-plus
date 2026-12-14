@@ -2634,7 +2634,7 @@ async function getSharedCorrectionIdentity(kind,traktId,season,episode){
     season:kind==="episode"?season:null,episode:kind==="episode"?episode:null};
   // independently recheck exact external ID and episode before publishing
   var checked=await resolveFreshIdentity(v);
-  return checked&&checked.trakt===traktId?v:null;
+  return checked&&checked.trakt===traktId?Object.assign(v,{label:checked.title}):null;
 }
 
 module.exports = {
