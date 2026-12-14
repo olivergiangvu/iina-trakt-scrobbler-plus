@@ -1,6 +1,6 @@
 # Trakt Scrobbler Plus for IINA
 
-**Identity safety canary:** `v0.2.9-beta.2` is available as a GitHub Actions artifact for Mac testing from [draft PR #15](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/pull/15). It is not a GitHub Release and does not replace stable `v0.2.8`. See [canary test notes](docs/releases/v0.2.9-beta.2.md).
+**Version status (2026-12-14):** `main` and the stable tag remain `v0.2.9` (`ghVersion` 35). The later [v0.2.9-beta.9 source tag](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/tree/v0.2.9-beta.9) contains `ghVersion` 38 and is a separate canary, not a new stable release. Do not automatically downgrade a working canary or promote it without current Mac acceptance, package verification and a new monotonically increasing release version. Earlier beta.2 was an Actions-only test artifact ([canary notes](docs/releases/v0.2.9-beta.2.md)).
 
 An enhanced fork of [i3p9/iina-trakt-scrobbler](https://github.com/i3p9/iina-trakt-scrobbler) with initial support for **Remux / AIOStreams streaming URLs**.
 
