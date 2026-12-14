@@ -65,4 +65,36 @@ function preview(mpv,peer,local,now=Date.now()){
     (v.year?" · "+v.year:"")+" · TMDB "+v.tmdb;
   return {status:own?(conflict(own,v)?"conflict":"same"):"available",key:claimKey(p),label};
 }
-module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview};
+
+// Advisory playback status is separate from confirmed identity claims.
+// It cannot authorize any import, scrobble, seek or cache override.
+const statusSlot="user-data/iina-plus-status-v1/trakt";
+const statusTtl=8000;
+function clearStatus(mpv){try{mpv.set(statusSlot,"");}catch(e){}}
+function statusValue(x){
+  if(!x||!["fresh-verified","manual"].includes(x.provenance))return null;
+  const id=identity(x.identity);
+  if(!id||!["disabled","disconnected","protected","checking","queued","deferred","failed","ready"].includes(x.state))return null;
+  const p=x.resumePercent;
+  return {identity:id,provenance:x.provenance,state:x.state,
+    resumePercent:typeof p==="number"&&Number.isFinite(p)&&p>=0&&p<=100?p:null};
+}
+function publishStatus(mpv,source,x,now=Date.now()){
+  const v=statusValue(x);
+  if(!v||!same(source,snapshot(mpv))){clearStatus(mpv);return false;}
+  try{mpv.set(statusSlot,JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v}));return true;}catch(e){return false;}
+}
+function readStatus(mpv,local,now=Date.now()){
+  try{
+    const own=identity(local),raw=mpv.getString(statusSlot);
+    if(!own||typeof raw!=="string"||!raw||raw.length>2048)return null;
+    const r=JSON.parse(raw);
+    if(!r||r.schema!==1||!integer(r.issued,0,Number.MAX_SAFE_INTEGER)||r.issued>now||
+      r.expires!==r.issued+statusTtl||r.expires<=now||!same(r.source,snapshot(mpv)))return null;
+    const v=statusValue(r.value);
+    if(!v)return null;
+    if(conflict(own,v.identity))return {state:"conflict",provenance:v.provenance,resumePercent:null};
+    return {state:v.state,provenance:v.provenance,resumePercent:v.resumePercent};
+  }catch(e){return null;}
+}
+module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview,publishStatus,readStatus,clearStatus};
