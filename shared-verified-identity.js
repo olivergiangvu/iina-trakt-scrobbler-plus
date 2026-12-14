@@ -29,6 +29,15 @@ function identity(x){
   if(x.year!=null&&!integer(x.year,1900,2100))return null;
   return {kind:x.kind,tmdb:x.tmdb,imdb,year:x.year||null,season:x.kind==="episode"?x.season:null,episode:x.kind==="episode"?x.episode:null};
 }
+// mpv user-data has NODE type. getString() can JSON-serialize its
+// string value (including quotes). Unwrap exactly one transport layer.
+function readWire(mpv,key){
+  if(suspended)return null;
+  const raw=mpv.getString(key);
+  if(typeof raw!=="string"||raw.length>8192)return null;
+  if(raw.charAt(0)!=='"')return raw;
+  try{const inner=JSON.parse(raw);return typeof inner==="string"?inner:null;}catch(e){return null;}
+}
 function slot(peer){return ["episode","trakt"].includes(peer)?prefix+peer:null;}
 function clear(mpv,peer){if(suspended)return;try{const key=slot(peer);if(key)mpv.set(key,"");}catch(e){}}
 function safeLabel(s){return typeof s==="string"?s.replace(/[\x00-\x1f\x7f]/g," ").trim().slice(0,180):"";}
@@ -38,13 +47,13 @@ function publish(mpv,peer,source,x,now=Date.now()){
   try{
     const raw=JSON.stringify({schema:1,provenance:"user-confirmed",peer,source,issued:now,expires:now+ttl,identity:v,label:safeLabel(x.label)});
     mpv.set(key,raw);
-    return mpv.getString(key)===raw;
+    return readWire(mpv,key)===raw;
   }catch(e){return false;}
 }
 function read(mpv,peer,now=Date.now()){
   if(suspended)return null;
   try{
-    const key=slot(peer),raw=key&&mpv.getString(key);
+    const key=slot(peer),raw=key&&readWire(mpv,key);
     if(typeof raw!=="string"||raw.length>2048||!raw)return null;
     const r=JSON.parse(raw);
     if(!r||r.schema!==1||r.peer!==peer||r.provenance!=="user-confirmed"||
@@ -89,7 +98,7 @@ function statusValue(x){
 function publishStatus(mpv,source,x,now=Date.now()){
   const v=statusValue(x);
   if(!v||!same(source,snapshot(mpv))){clearStatus(mpv);return false;}
-  try{const raw=JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v});mpv.set(statusSlot,raw);return mpv.getString(statusSlot)===raw;}catch(e){return false;}
+  try{const raw=JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v});mpv.set(statusSlot,raw);return readWire(mpv,statusSlot)===raw;}catch(e){return false;}
 }
 // Bounded diagnostics contain no path, token, raw property or provider IDs.
 function inspectStatus(mpv,local,now=Date.now()){
@@ -100,7 +109,7 @@ function inspectStatus(mpv,local,now=Date.now()){
     if(!own)return missing("local-identity-unavailable");
     const snap=snapshot(mpv);
     if(!snap)return missing("playback-entry-unavailable");
-    const raw=mpv.getString(statusSlot);
+    const raw=readWire(mpv,statusSlot);
     if(typeof raw!=="string"||!raw)return missing("no-peer-record");
     if(raw.length>2048)return missing("invalid-record");
     let r;try{r=JSON.parse(raw);}catch(e){return missing("invalid-record");}
