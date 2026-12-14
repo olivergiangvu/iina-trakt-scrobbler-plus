@@ -1250,8 +1250,17 @@ function publishPeerStatus(){
   try{
     var d=currentMedia&&currentMedia.mediaInfo,source=currentMedia&&currentMedia.source;
     var path=String(iina.mpv.getString("path")||"");
-    var id=peerStatusActive&&d&&!iptvPlayback&&source&&path&&
-      (source.path||source.url)===path?localPeerIdentity():null;
+    var id=null;
+    if(peerStatusActive&&d&&!iptvPlayback&&source&&path&&(source.path||source.url)===path){
+      // After manual correction, the original parsed IDs may no longer describe
+      // the corrected item. Only use the independently verified explicit claim.
+      if(currentMedia.manuallyCorrected){
+        var confirmed=peerIdentity.read(iina.mpv,"trakt");
+        id=confirmed?confirmed.identity:null;
+      }else if(currentMedia.freshState==="verified"){
+        id={kind:d.type,tmdb:Number(d.tmdb),imdb:d.imdb,season:d.season,episode:d.episode};
+      }
+    }
     var snap=id&&peerIdentity.snapshot(iina.mpv);
     if(!snap||!peerIdentity.identity(id)){
       if(peerStatusPublished){peerIdentity.clearStatus(iina.mpv);peerStatusPublished=false;}return;
