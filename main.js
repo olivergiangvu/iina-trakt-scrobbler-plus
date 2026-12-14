@@ -15,7 +15,7 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.13-beta.5";
+var PLUGIN_VERSION = "0.2.13-rc.1";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
 peerIdentity.suspend();
