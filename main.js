@@ -15,7 +15,7 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.11-beta.1";
+var PLUGIN_VERSION = "0.2.11";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"trakt");}
