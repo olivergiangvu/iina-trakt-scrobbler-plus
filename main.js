@@ -15,7 +15,7 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.11";
+var PLUGIN_VERSION = "0.2.12-beta.1";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"trakt");}
@@ -407,7 +407,7 @@ function registerMenuItems() {
     return;
   }
 
-  menu.addItem(menu.item("Use confirmed Episode Info+ match",function(){useEpisodePeer().catch(function(){importantOsd("EP+ match verification unavailable");});}));
+  menu.addItem(menu.item("Use confirmed Episode Info+ match",function(){requestEpisodePeer();}));
   menu.addItem(menu.item("Show Sidebar", function() {
     showSidebarTab();
   }, {
@@ -713,10 +713,12 @@ function bindSidebarMessaging() {
   sidebarHandlersBound = true;
 
   sidebar.onMessage("ready", function() {
+    refreshPeerPreview(true);
     log("Sidebar ready");
     queueSidebarRefresh(true);
   });
 
+  sidebar.onMessage("use_episode_peer",function(d){if(d&&d.key)requestEpisodePeer(d.key);});
   sidebar.onMessage("connect", function() {
     log("Sidebar requested connect");
     authActionChain = authActionChain.then(async function() {
@@ -880,6 +882,7 @@ function bindSidebarMessaging() {
   });
 
   sidebar.onMessage("change_correction_kind", function(payload) {
+    peerReview=null;
     var kind = payload && payload.kind === "episode" ? "episode" : "movie";
     authActionChain = authActionChain.then(function() {
       if (!currentMedia || !currentMedia.mediaInfo || !correctionState.active) return;
@@ -1044,6 +1047,7 @@ function handleManualSignOut() {
 }
 
 async function openCorrectionFlow(query) {
+  peerReview=null;
   if (!currentMedia || !currentMedia.mediaInfo) {
     return;
   }
@@ -1070,6 +1074,7 @@ async function openCorrectionFlow(query) {
 }
 
 async function searchCorrectionFlow(query) {
+  peerReview=null;
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1142,6 +1147,7 @@ async function searchCorrectionFlow(query) {
 }
 
 async function lookupCorrectionReference(reference) {
+  peerReview=null;
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1220,9 +1226,35 @@ async function lookupCorrectionReference(reference) {
 
 // A peer claim is never a scrobble instruction. Populate the existing correction
 // review panel only, with exact Trakt external-ID and S/E verification.
-async function useEpisodePeer(){
+// Local discovery runs on the existing UI tick. No background provider lookup.
+var peerPreviewSignature="",peerBusy=false,peerFeedback="",peerFeedbackKey="",peerReview=null;
+function localPeerIdentity(){
+  var d=currentMedia&&currentMedia.mediaInfo;
+  if(!d||currentMedia.freshState!=="verified"&&!currentMedia.manuallyCorrected)return null;
+  var own=peerIdentity.read(iina.mpv,"trakt");
+  return own?own.identity:{kind:d.type,tmdb:Number(d.tmdb),imdb:d.imdb,year:d.year?Number(d.year):null,season:d.season,episode:d.episode};
+}
+function refreshPeerPreview(force){
+  var p=currentMedia&&!iptvPlayback?peerIdentity.preview(iina.mpv,"episode",localPeerIdentity()):{status:"unavailable",key:"",label:""};
+  if(peerFeedbackKey!==p.key){peerFeedback="";peerFeedbackKey=p.key;}
+  p.busy=peerBusy;p.message=peerFeedback;
+  var sig=JSON.stringify(p);
+  if(force||sig!==peerPreviewSignature){peerPreviewSignature=sig;sidebar.postMessage("peer_availability",p);}
+}
+function requestEpisodePeer(key){
+  if(peerBusy)return;
+  var p=peerIdentity.read(iina.mpv,"episode"),claim=peerIdentity.claimKey(p);
+  if(!p||key&&key!==claim){refreshPeerPreview(true);return;}
+  var target=currentMedia;
+  peerBusy=true;peerFeedback="Verifying with Trakt…";peerFeedbackKey=claim;refreshPeerPreview(true);
+  authActionChain=authActionChain.then(async function(){
+    if(target!==currentMedia||peerIdentity.claimKey(peerIdentity.read(iina.mpv,"episode"))!==claim)return;
+    peerFeedback=await useEpisodePeer(claim)?"Verified · review and Apply below.":"No import: identity changed, conflicts, or could not be verified.";
+  }).catch(function(){peerFeedback="Verification unavailable. Try again later.";}).finally(function(){peerBusy=false;refreshPeerPreview(true);});
+}
+async function useEpisodePeer(claim){
   var target=currentMedia,peer=peerIdentity.read(iina.mpv,"episode");
-  if(!target||!target.mediaInfo||iptvPlayback||!peer){importantOsd("No current EP+ confirmed VOD identity");return;}
+  if(!target||!target.mediaInfo||iptvPlayback||!peer||claim&&peerIdentity.claimKey(peer)!==claim){importantOsd("No current EP+ confirmed VOD identity");return;}
   var generation=++peerGeneration,v=peer.identity,source=getCurrentSource();
   var picked=playbackIdentity.identify(source,parser,streamSource);
   var ext=freshIdentity.inspect(source,picked.episodeRoute||null);
@@ -1234,7 +1266,7 @@ async function useEpisodePeer(){
   }
   var aio=aioIdentitySidecar.find({file:file,resolvePath:p=>utils.resolvePath(p)},source);
   if(aio&&(v.kind!=="episode"||aio.tmdb&&aio.tmdb!==v.tmdb||
-    aio.imdb&&aio.imdb!==v.imdb||aio.season!==v.season||aio.episode!==v.episode)){
+    aio.imdb&&aio.imdb!==v.imdb||aio.season!==v.season||aio.episode!==v.episode||(aio.year&&v.year&&aio.year!==v.year))){
     importantOsd("EP+ match conflicts with authenticated AIO identity");return;
   }
   var checked=await trakt.resolveFreshIdentity(v),latest=peerIdentity.read(iina.mpv,"episode");
@@ -1242,12 +1274,13 @@ async function useEpisodePeer(){
      !latest||latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){
     importantOsd("EP+ match could not be verified");return;
   }
+  peerReview={key:peerIdentity.claimKey(peer),target:target,trakt:checked.trakt,kind:v.kind,season:v.season,episode:v.episode};
   correctionState={active:true,busy:false,query:checked.title,reference:String(checked.trakt),error:"",
     mediaLabel:correctionMediaLabel(),mediaKey:currentMediaKey(),kind:v.kind,
     season:v.kind==="episode"?String(v.season):"",episode:v.kind==="episode"?String(v.episode):"",
     results:[{trakt:checked.trakt,kind:v.kind,title:checked.title,year:checked.year,
       subtitle:"EP+ confirmed · Trakt verified",detail:v.kind==="episode"?checked.episodeTitle||"Exact episode verified":"Exact movie verified",posterUrl:""}]};
-  showSidebarTab();queueSidebarRefresh(false);
+  showSidebarTab();queueSidebarRefresh(false);return true;
 }
 async function shareTraktSelection(target,source,kind,id,season,episode,generation){
   var v=await trakt.getSharedCorrectionIdentity(kind,id,season,episode);
@@ -1260,6 +1293,16 @@ async function applyCorrectionChoice(traktId, season, episode) {
     return;
   }
 
+  var review=peerReview;
+  function reviewCurrent(){
+    return !review||(review.target===currentMedia&&!iptvPlayback&&
+      peerIdentity.claimKey(peerIdentity.read(iina.mpv,"episode"))===review.key);
+  }
+  if(review&&(!reviewCurrent()||Number(traktId)!==review.trakt||correctionState.kind!==review.kind||
+    (review.kind==="episode"&&(Number(season)!==review.season||Number(episode)!==review.episode)))){
+    correctionState=Object.assign(cloneCorrectionState(correctionState),{busy:false,error:"Shared match changed, expired or episode edited. Verify again or search manually."});
+    queueSidebarRefresh(false);return;
+  }
   invalidatePeer();
   var shareGeneration=peerGeneration,shareSource=peerIdentity.snapshot(iina.mpv),shareTarget=currentMedia;
   var originalMediaInfo = cloneMediaInfo(currentMedia.mediaInfo);
@@ -1284,8 +1327,8 @@ async function applyCorrectionChoice(traktId, season, episode) {
     // Require the selected candidate's kind to agree with the current search mode.
     var mediaInfo = correctionMedia.selectMedia(originalMediaInfo,
       correctionState.kind, chosenResult, season, episode);
-    await trakt.applyMatchOverride(mediaInfo, chosenId);
-    if (mediaKey !== currentMediaKey()) {
+    await trakt.applyMatchOverride(mediaInfo, chosenId, review?function(){return reviewCurrent()&&shareTarget===currentMedia;}:undefined);
+    if (shareTarget!==currentMedia || mediaKey !== currentMediaKey() || !reviewCurrent()) {
       return;
     }
 
@@ -1508,6 +1551,7 @@ function defaultCorrectionQuery(mediaInfo) {
 }
 
 function resetCorrectionState() {
+  peerReview=null;
   correctionState = createCorrectionState();
 }
 
@@ -2492,6 +2536,7 @@ function ensureUiPollTimer() {
       persistAuthStatus();
     }
     checkAuthActionRequest();
+    refreshPeerPreview(false);
     queueSidebarRefresh(false);
   }, UI_POLL_INTERVAL_MS);
 }
