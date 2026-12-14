@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict"),p=require("../shared-verified-identity.js");
+let map={"path":"https://example.invalid/opaque?token=secret","playlist/0/id":"7"};
+const mpv={getString:k=>map[k]||"",getNumber:k=>k==="duration"?1800:0,set:(k,v)=>map[k]=v};
+const snap=p.snapshot(mpv),now=1000000,v={kind:"episode",tmdb:123,imdb:"tt1234567",year:2020,season:2,episode:3};
+assert(p.publish(mpv,"episode",snap,v,now));
+assert.deepEqual(p.read(mpv,"episode",now+1).identity,v);
+assert(!JSON.stringify(map["user-data/iina-plus-identity-v1/episode"]).includes("secret"));
+assert.equal(p.read(mpv,"trakt",now+1),null);
+assert.equal(p.read(mpv,"episode",now+300000),null);
+map["playlist/0/id"]="8";assert.equal(p.read(mpv,"episode",now+1),null);
+map["playlist/0/id"]="7";map.path="different";assert.equal(p.read(mpv,"episode",now+1),null);
+assert(!p.publish(mpv,"episode",snap,v,now+1));
+map.path="https://example.invalid/opaque?token=secret";assert(!p.publish(mpv,"episode",snap,{...v,episode:0},now));
+p.clear(mpv,"episode");assert.equal(p.read(mpv,"episode",now),null);
+assert.equal(p.snapshot({...mpv,getNumber:()=>0}),null);
+assert.equal(p.read({...mpv,getString:()=>{throw Error("unsupported")}},"episode",now),null);
+console.log("PASS: per-player peer identity schema, TTL, source/playlist binding, privacy and fail-closed compatibility");

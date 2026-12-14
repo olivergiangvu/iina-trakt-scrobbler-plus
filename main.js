@@ -15,7 +15,17 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.10";
+var PLUGIN_VERSION = "0.2.11-beta.2";
+var peerIdentity = require("./shared-verified-identity.js");
+var peerGeneration=0;
+var pendingPeerReview=null,peerReviewEpoch=0;
+function clearPeerReview(){pendingPeerReview=null;++peerReviewEpoch;}
+function peerReviewCurrent(review){
+  if(!review||pendingPeerReview!==review||currentMedia!==review.target||iptvPlayback)return false;
+  var latest=peerIdentity.read(iina.mpv,"episode");
+  return !!(latest&&latest.issued===review.claim.issued&&peerIdentity.same(latest.source,review.claim.source)&&JSON.stringify(latest.identity)===JSON.stringify(review.claim.identity));
+}
+function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"trakt");}
 var DEBUG_LOG_PATH = "@data/debug.log";
 var MAX_DEBUG_LOG_CHARS = 200000;
 var DEBUG_LOG_FLUSH_INTERVAL_MS = 10000;
@@ -404,6 +414,7 @@ function registerMenuItems() {
     return;
   }
 
+  menu.addItem(menu.item("Use confirmed Episode Info+ match",function(){useEpisodePeer().catch(function(){importantOsd("EP+ match verification unavailable");});}));
   menu.addItem(menu.item("Show Sidebar", function() {
     showSidebarTab();
   }, {
@@ -879,6 +890,7 @@ function bindSidebarMessaging() {
     var kind = payload && payload.kind === "episode" ? "episode" : "movie";
     authActionChain = authActionChain.then(function() {
       if (!currentMedia || !currentMedia.mediaInfo || !correctionState.active) return;
+      clearPeerReview();
       var hint = currentMedia.episodeRoute || mediaFusion.fromSource(currentMedia.source);
       var pos = correctionMedia.episodePosition(currentMedia.mediaInfo, hint);
       correctionState = Object.assign(cloneCorrectionState(correctionState), {
@@ -1040,6 +1052,7 @@ function handleManualSignOut() {
 }
 
 async function openCorrectionFlow(query) {
+  clearPeerReview();
   if (!currentMedia || !currentMedia.mediaInfo) {
     return;
   }
@@ -1066,6 +1079,7 @@ async function openCorrectionFlow(query) {
 }
 
 async function searchCorrectionFlow(query) {
+  clearPeerReview();
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1138,6 +1152,7 @@ async function searchCorrectionFlow(query) {
 }
 
 async function lookupCorrectionReference(reference) {
+  clearPeerReview();
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1214,11 +1229,58 @@ async function lookupCorrectionReference(reference) {
   queueSidebarRefresh(false);
 }
 
+// A peer claim is never a scrobble instruction. Populate the existing correction
+// review panel only, with exact Trakt external-ID and S/E verification.
+async function useEpisodePeer(){
+  var target=currentMedia,peer=peerIdentity.read(iina.mpv,"episode");
+  if(!target||!target.mediaInfo||iptvPlayback||!peer){importantOsd("No current EP+ confirmed VOD identity");return;}
+  var generation=++peerGeneration,reviewEpoch=++peerReviewEpoch,v=peer.identity,source=getCurrentSource();
+  var picked=playbackIdentity.identify(source,parser,streamSource);
+  var ext=freshIdentity.inspect(source,picked.episodeRoute||null);
+  if(picked.iptvMode||ext&&ext.conflict||ext&&(
+      (ext.kind&&ext.kind!==v.kind)||(ext.imdb&&ext.imdb!==v.imdb)||
+      (ext.tmdb&&Number(ext.tmdb)!==v.tmdb)||(ext.season!=null&&ext.season!==v.season)||
+      (ext.episode!=null&&ext.episode!==v.episode)||(ext.year&&v.year&&Number(ext.year)!==v.year))){
+    importantOsd("EP+ match conflicts with playback identity");return;
+  }
+  var aio=aioIdentitySidecar.find({file:file,resolvePath:p=>utils.resolvePath(p)},source);
+  if(aio&&(v.kind!=="episode"||aio.tmdb&&aio.tmdb!==v.tmdb||
+    aio.imdb&&aio.imdb!==v.imdb||aio.season!==v.season||aio.episode!==v.episode)){
+    importantOsd("EP+ match conflicts with authenticated AIO identity");return;
+  }
+  var checked=await trakt.resolveFreshIdentity(v),latest=peerIdentity.read(iina.mpv,"episode");
+  if(!checked||v.year&&checked.year!==v.year||generation!==peerGeneration||reviewEpoch!==peerReviewEpoch||target!==currentMedia||iptvPlayback||
+     !latest||latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){
+    importantOsd("EP+ match could not be verified");return;
+  }
+  pendingPeerReview={target:target,claim:peer,trakt:checked.trakt};
+  correctionState={active:true,busy:false,query:checked.title,reference:String(checked.trakt),error:"",
+    mediaLabel:correctionMediaLabel(),mediaKey:currentMediaKey(),kind:v.kind,
+    season:v.kind==="episode"?String(v.season):"",episode:v.kind==="episode"?String(v.episode):"",
+    results:[{trakt:checked.trakt,kind:v.kind,title:checked.title,year:checked.year,
+      subtitle:"EP+ confirmed · Trakt verified",detail:v.kind==="episode"?checked.episodeTitle||"Exact episode verified":"Exact movie verified",posterUrl:""}]};
+  showSidebarTab();queueSidebarRefresh(false);
+}
+async function shareTraktSelection(target,source,kind,id,season,episode,generation){
+  var v=await trakt.getSharedCorrectionIdentity(kind,id,season,episode);
+  if(v&&target===currentMedia&&!iptvPlayback&&generation===peerGeneration)
+    peerIdentity.publish(iina.mpv,"trakt",source,v);
+}
+
 async function applyCorrectionChoice(traktId, season, episode) {
   if (!currentMedia || !currentMedia.mediaInfo) {
     return;
   }
 
+  var review=pendingPeerReview;
+  if(review&&(!peerReviewCurrent(review)||Number(traktId)!==review.trakt||
+      correctionState.kind!==review.claim.identity.kind||
+      (review.claim.identity.kind==="episode"&&(Number(season)!==review.claim.identity.season||Number(episode)!==review.claim.identity.episode)))){
+    correctionState=Object.assign(cloneCorrectionState(correctionState),{busy:false,results:[],error:"EP+ identity expired, changed or no longer matches. Import again or search manually."});
+    clearPeerReview();queueSidebarRefresh(false);return;
+  }
+  invalidatePeer();
+  var shareGeneration=peerGeneration,shareSource=peerIdentity.snapshot(iina.mpv),shareTarget=currentMedia;
   var originalMediaInfo = cloneMediaInfo(currentMedia.mediaInfo);
   var mediaKey = currentMediaKey();
   var chosenId = Number(traktId || 0);
@@ -1241,8 +1303,13 @@ async function applyCorrectionChoice(traktId, season, episode) {
     // Require the selected candidate's kind to agree with the current search mode.
     var mediaInfo = correctionMedia.selectMedia(originalMediaInfo,
       correctionState.kind, chosenResult, season, episode);
-    await trakt.applyMatchOverride(mediaInfo, chosenId);
-    if (mediaKey !== currentMediaKey()) {
+    var canApply=function(){return shareTarget===currentMedia&&shareGeneration===peerGeneration&&mediaKey===currentMediaKey()&&(!review||peerReviewCurrent(review));};
+    await trakt.applyMatchOverride(mediaInfo, chosenId, canApply);
+    if (!canApply()) {
+      if(shareTarget===currentMedia&&shareGeneration===peerGeneration&&review&&pendingPeerReview===review){
+        correctionState=Object.assign(cloneCorrectionState(correctionState),{busy:false,results:[],error:"EP+ identity changed or expired during verification. Import again."});
+        clearPeerReview();queueSidebarRefresh(false);
+      }
       return;
     }
 
@@ -1274,8 +1341,9 @@ async function applyCorrectionChoice(traktId, season, episode) {
     queueSidebarRefresh(true);
     resyncCurrentPlayback("Re-syncing current playback after manual correction");
     importantOsd("Trakt match corrected");
+    if(shareSource&&!iptvPlayback)shareTraktSelection(shareTarget,shareSource,mediaInfo.type,chosenId,Number(mediaInfo.season),Number(mediaInfo.episode),shareGeneration).catch(function(){});
   } catch (error) {
-    if (mediaKey !== currentMediaKey()) {
+    if (shareTarget!==currentMedia||mediaKey !== currentMediaKey()||shareGeneration!==peerGeneration) {
       return;
     }
 
@@ -1464,6 +1532,7 @@ function defaultCorrectionQuery(mediaInfo) {
 }
 
 function resetCorrectionState() {
+  clearPeerReview();
   correctionState = createCorrectionState();
 }
 
@@ -2522,6 +2591,7 @@ event.on("iina.window-loaded", wrapEvent("iina.window-loaded", function() {
 }));
 
 event.on("iina.file-loaded", wrapEvent("iina.file-loaded", function() {
+  invalidatePeer();
   return handleFileLoaded();
 }));
 
@@ -2538,12 +2608,14 @@ event.on("mpv.duration.changed", wrapEvent("mpv.duration.changed", function() {
 }));
 
 event.on("mpv.end-file", wrapEvent("mpv.end-file", function() {
+  invalidatePeer();
   return finalizeCurrentMedia("end-file");
 }));
 
 // This fires before the IINA player window is torn down. Save stop checkpoint
 // synchronously so that an interrupted network request is replayed next launch.
 event.on("iina.window-will-close", wrapEvent("iina.window-will-close", function() {
+  invalidatePeer();
   if (playbackState.prevSnapshot && playbackState.prevSnapshot.state !== monitor.State.Stopped) {
     var latest = buildLiveSnapshot();
     if (latest && latest.progress >= 1 &&
