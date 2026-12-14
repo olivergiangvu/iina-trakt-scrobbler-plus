@@ -2637,7 +2637,22 @@ async function getSharedCorrectionIdentity(kind,traktId,season,episode){
   return checked&&checked.trakt===traktId?Object.assign(v,{label:checked.title}):null;
 }
 
+// Advisory only: the caller already completed exact resume preflight.
+// Resolve canonical external IDs from that exact Trakt ID, never by title.
+// This result is not used for scrobbling or for a manual identity claim.
+async function getPlaybackStatusIdentity(mediaInfo,traktId){
+  if(!mediaInfo||!["movie","episode"].includes(mediaInfo.type)||!Number.isSafeInteger(traktId)||traktId<1)return null;
+  var kind=mediaInfo.type,season=Number(mediaInfo.season),episode=Number(mediaInfo.episode);
+  if(kind==="episode"&&(!Number.isInteger(season)||season<1||season>100||!Number.isInteger(episode)||episode<1||episode>9999))return null;
+  var item=kind==="episode"?await fetchShowByReference(String(traktId)):await fetchMovieByReference(String(traktId));
+  if(!item||!item.ids||Number(item.ids.trakt)!==traktId)return null;
+  var tmdb=Number(item.ids.tmdb||0),imdb=String(item.ids.imdb||"").toLowerCase();
+  if(!Number.isSafeInteger(tmdb)||tmdb<1||tmdb>999999999)return null;
+  return {kind:kind,tmdb:tmdb,imdb:imdb,season:kind==="episode"?season:null,episode:kind==="episode"?episode:null};
+}
+
 module.exports = {
+  getPlaybackStatusIdentity: getPlaybackStatusIdentity,
   getSharedCorrectionIdentity: getSharedCorrectionIdentity,
 	applyMatchOverride: applyMatchOverride,
 	beginInteractiveAuth: beginInteractiveAuth,

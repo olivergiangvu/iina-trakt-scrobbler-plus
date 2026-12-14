@@ -91,7 +91,7 @@ jobs:
       - name: Strict show identity and cached remake regression
         run: node tests/night-manager-show-identity.js
       - name: Shared verified identity protocol
-        run: node tests/shared-verified-identity.test.js && node tests/assisted-identity-ux.test.js
+        run: node tests/shared-verified-identity.test.js && node tests/assisted-identity-ux.test.js && node tests/playback-intelligence.test.js
       - name: Full regression and installable beta package
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'beta/')
         run: |

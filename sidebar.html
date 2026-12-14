@@ -964,6 +964,7 @@
           <button id="copy-playback-diagnostics" class="secondary" type="button">Copy Diagnostics</button>
         </div>
         <p id="diagnostics-feedback" class="sync-note" hidden></p>
+        <details><summary class="sync-meta">EP+ transport diagnostics</summary><p id="peer-transport-diagnostic" class="sync-meta">Unavailable</p></details>
       </div>
     </section>
 
@@ -1602,6 +1603,7 @@
 
         var p=playback.matchProvenance||{};
         setText("match-provenance",p.label ? "Match source: "+p.label : "");
+        setText("peer-transport-diagnostic",playback.peerStatusDiagnostic||"Unavailable");
         setHidden("match-provenance",!playback.available||!p.label);
         var resume = playback.resumeProtection || {};
         var blocked = playback.available && !!resume.blocked;
