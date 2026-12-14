@@ -109,3 +109,9 @@ assert(main.includes('peerStatusDiagnostic: peerStatusDiagnostic'));
  p.clearStatus(node);assert.equal(p.inspectStatus(node,id,t+1).reason,"no-peer-record");
  p.clear(node,"episode");assert.equal(p.read(node,"episode",t+1),null);
  console.log("PASS: real mpv NODE serialized string transport, readback, Unicode, expiry, conflict and clear");
+
+const rcSidebar=fs.readFileSync(path.join(__dirname,"../sidebar.html"),"utf8");
+assert(rcSidebar.includes('id="peer-transport-diagnostic"'));
+assert(rcSidebar.includes('setText("peer-transport-diagnostic",playback.peerStatusDiagnostic||"Unavailable")'));
+assert(!rcSidebar.includes('p.label+(playback.peerStatusDiagnostic'));
+console.log("PASS: RC sender diagnostics are separate from match provenance");
