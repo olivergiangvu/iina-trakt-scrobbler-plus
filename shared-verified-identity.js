@@ -91,18 +91,27 @@ function publishStatus(mpv,source,x,now=Date.now()){
   if(!v||!same(source,snapshot(mpv))){clearStatus(mpv);return false;}
   try{const raw=JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v});mpv.set(statusSlot,raw);return mpv.getString(statusSlot)===raw;}catch(e){return false;}
 }
-function readStatus(mpv,local,now=Date.now()){
-  if(suspended)return null;
+// Bounded diagnostics contain no path, token, raw property or provider IDs.
+function inspectStatus(mpv,local,now=Date.now()){
+  const missing=reason=>({status:null,reason});
+  if(suspended)return missing("transport-suspended");
   try{
-    const own=identity(local),raw=mpv.getString(statusSlot);
-    if(!own||typeof raw!=="string"||!raw||raw.length>2048)return null;
-    const r=JSON.parse(raw);
-    if(!r||r.schema!==1||!integer(r.issued,0,Number.MAX_SAFE_INTEGER)||r.issued>now||
-      r.expires!==r.issued+statusTtl||r.expires<=now||!same(r.source,snapshot(mpv)))return null;
+    const own=identity(local);
+    if(!own)return missing("local-identity-unavailable");
+    const snap=snapshot(mpv);
+    if(!snap)return missing("playback-entry-unavailable");
+    const raw=mpv.getString(statusSlot);
+    if(typeof raw!=="string"||!raw)return missing("no-peer-record");
+    if(raw.length>2048)return missing("invalid-record");
+    let r;try{r=JSON.parse(raw);}catch(e){return missing("invalid-record");}
+    if(!r||r.schema!==1||!integer(r.issued,0,Number.MAX_SAFE_INTEGER)||r.issued>now||r.expires!==r.issued+statusTtl)return missing("invalid-record");
+    if(r.expires<=now)return missing("record-expired");
+    if(!same(r.source,snap))return missing("different-playback-entry");
     const v=statusValue(r.value);
-    if(!v)return null;
-    if(conflict(own,v.identity))return {state:"conflict",provenance:v.provenance,resumePercent:null};
-    return {state:v.state,provenance:v.provenance,resumePercent:v.resumePercent};
-  }catch(e){return null;}
+    if(!v)return missing("invalid-status");
+    if(conflict(own,v.identity))return {status:{state:"conflict",provenance:v.provenance,resumePercent:null},reason:"identity-conflict"};
+    return {status:{state:v.state,provenance:v.provenance,resumePercent:v.resumePercent},reason:"received"};
+  }catch(e){return missing("read-failed");}
 }
-module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview,publishStatus,readStatus,clearStatus,suspend,resume};
+function readStatus(mpv,local,now=Date.now()){return inspectStatus(mpv,local,now).status;}
+module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview,publishStatus,readStatus,inspectStatus,clearStatus,suspend,resume};
