@@ -35,5 +35,24 @@ vm.runInContext(main.slice(a,b),ctx);
 ctx.peerStatusActive=true;ctx.publishPeerStatus();assert.equal(sent.at(-1).state,"protected");
 ctx.currentMedia.manuallyCorrected=true;ctx.publishPeerStatus();assert.equal(sent.length,1);assert.equal(clears,1);
 ctx.currentMedia.manuallyCorrected=false;ctx.iptvPlayback={};ctx.publishPeerStatus();assert.equal(sent.length,1);
-ctx.iptvPlayback=null;ctx.stopPeerStatus();ctx.publishPeerStatus();assert.equal(sent.length,1);
+ctx.iptvPlayback=null;ctx.stopPeerStatus();ctx.publishPeerStatus();assert.equal(sent.length,1);assert.equal(clears,1,"stop must not call native clear");
 console.log("PASS: publisher refuses IPTV, stale lifecycle and unproved manual selection");
+
+ // After teardown, any mpv call would be a native fatal error, not a JS exception.
+ // Count invocations as well as throwing so try/catch cannot mask a regression.
+ let nativeCalls=0;
+ const dead={getString(){nativeCalls++;throw Error("destroyed");},getNumber(){nativeCalls++;throw Error("destroyed");},set(){nativeCalls++;throw Error("destroyed");}};
+ p.suspend();
+ p.clear(dead,"trakt");p.clearStatus(dead);
+ assert.equal(p.snapshot(dead),null);
+ assert.equal(p.read(dead,"trakt",t+1),null);
+ assert.equal(p.readStatus(dead,id,t+1),null);
+ assert.equal(p.publish(dead,"trakt",source,id,t+1),false);
+ assert.equal(p.publishStatus(dead,source,value,t+1),false);
+ assert.equal(p.preview(dead,"episode",id,t+1).status,"unavailable");
+ assert.equal(nativeCalls,0,"no native calls after suspension");
+ p.resume();assert(p.publishStatus(m,p.snapshot(m),value,t+2));
+ assert.equal(p.readStatus(m,id,t+3).state,"protected");
+ assert(main.includes('peerIdentity.suspend();'));
+ assert(main.includes('peerIdentity.resume();'));
+ console.log("PASS: no native property reads or writes after teardown; file-loaded can resume transport");
