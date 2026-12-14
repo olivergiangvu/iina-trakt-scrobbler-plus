@@ -90,3 +90,32 @@ jobs:
         run: node tests/learned-trakt-identity.js
       - name: Strict show identity and cached remake regression
         run: node tests/night-manager-show-identity.js
+      - name: Shared verified identity protocol
+        run: node tests/shared-verified-identity.test.js
+      - name: Full regression and installable beta package
+        if: github.event_name == 'pull_request' && github.head_ref == 'beta/shared-verified-identity'
+        run: |
+          set -euo pipefail
+          for t in tests/*.js; do node "$t"; done
+          STAGE="$(./scripts/stage-plugin.sh)"
+          mkdir -p dist
+          V="$(node -p 'require("./Info.json").version')"
+          OUT="$GITHUB_WORKSPACE/dist/Trakt-Scrobbler-Plus-v$V.iinaplgz"
+          (cd "$STAGE"; zip -q -r "$OUT" .)
+          unzip -tq "$OUT"
+          node - "$OUT" <<'NODE'
+          const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),{execFileSync}=require("node:child_process");
+          const zip=new Set(execFileSync("unzip",["-Z1",process.argv[2]],{encoding:"utf8"}).trim().split("\n"));
+          const m=require("./Info.json"),seen=new Set();
+          assert(zip.has("Info.json")&&zip.has("sidebar.html")&&zip.has("preferences.html"));
+          function check(p){if(seen.has(p))return;seen.add(p);assert(zip.has(p),"Missing "+p);const src=fs.readFileSync(p,"utf8");
+            for(const match of src.matchAll(/require\(\s*["'](\.\/[^"']+)["']\s*\)/g))check(path.posix.normalize(match[1]));}
+          check(m.entry);
+          console.log("Verified "+seen.size+" transitive JS modules");
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.head_ref == 'beta/shared-verified-identity'
+        with:
+          name: trakt-plus-ci-package
+          path: dist/*.iinaplgz
+          retention-days: 30
