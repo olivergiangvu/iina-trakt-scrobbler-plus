@@ -4,8 +4,14 @@
 const {sha256}=require("./aio-identity-sidecar.js");
 const prefix="user-data/iina-plus-identity-v1/";
 const ttl=300000;
+// Each IINA player plugin instance owns its transport lifecycle. A native
+// null mpv handle cannot be caught by JS try/catch. Suspend without I/O.
+let suspended=false;
+function suspend(){suspended=true;}
+function resume(){suspended=false;}
 function integer(v,min,max){return Number.isSafeInteger(v)&&v>=min&&v<=max;}
 function snapshot(mpv){
+  if(suspended)return null;
   try{
     const path=mpv.getString("path"),pos=mpv.getNumber("playlist-playing-pos");
     if(typeof path!=="string"||!path||!integer(pos,0,1000000)||!(mpv.getNumber("duration")>0))return null;
@@ -24,7 +30,7 @@ function identity(x){
   return {kind:x.kind,tmdb:x.tmdb,imdb,year:x.year||null,season:x.kind==="episode"?x.season:null,episode:x.kind==="episode"?x.episode:null};
 }
 function slot(peer){return ["episode","trakt"].includes(peer)?prefix+peer:null;}
-function clear(mpv,peer){try{const key=slot(peer);if(key)mpv.set(key,"");}catch(e){}}
+function clear(mpv,peer){if(suspended)return;try{const key=slot(peer);if(key)mpv.set(key,"");}catch(e){}}
 function safeLabel(s){return typeof s==="string"?s.replace(/[\x00-\x1f\x7f]/g," ").trim().slice(0,180):"";}
 function publish(mpv,peer,source,x,now=Date.now()){
   const key=slot(peer),v=identity(x);
@@ -36,6 +42,7 @@ function publish(mpv,peer,source,x,now=Date.now()){
   }catch(e){return false;}
 }
 function read(mpv,peer,now=Date.now()){
+  if(suspended)return null;
   try{
     const key=slot(peer),raw=key&&mpv.getString(key);
     if(typeof raw!=="string"||raw.length>2048||!raw)return null;
@@ -70,7 +77,7 @@ function preview(mpv,peer,local,now=Date.now()){
 // It cannot authorize any import, scrobble, seek or cache override.
 const statusSlot="user-data/iina-plus-status-v1/trakt";
 const statusTtl=8000;
-function clearStatus(mpv){try{mpv.set(statusSlot,"");}catch(e){}}
+function clearStatus(mpv){if(suspended)return;try{mpv.set(statusSlot,"");}catch(e){}}
 function statusValue(x){
   if(!x||!["fresh-verified","manual"].includes(x.provenance))return null;
   const id=identity(x.identity);
@@ -85,6 +92,7 @@ function publishStatus(mpv,source,x,now=Date.now()){
   try{mpv.set(statusSlot,JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v}));return true;}catch(e){return false;}
 }
 function readStatus(mpv,local,now=Date.now()){
+  if(suspended)return null;
   try{
     const own=identity(local),raw=mpv.getString(statusSlot);
     if(!own||typeof raw!=="string"||!raw||raw.length>2048)return null;
@@ -97,4 +105,4 @@ function readStatus(mpv,local,now=Date.now()){
     return {state:v.state,provenance:v.provenance,resumePercent:v.resumePercent};
   }catch(e){return null;}
 }
-module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview,publishStatus,readStatus,clearStatus};
+module.exports={snapshot,same,identity,clear,publish,read,claimKey,conflict,preview,publishStatus,readStatus,clearStatus,suspend,resume};
