@@ -80,7 +80,7 @@ function boot({runtimes={199700:30,239156:38},candidates=[oldShow,newShow]}={}){
   const start=source.indexOf("function beginResumeCheck(target) {");
   const end=source.indexOf("function restoreRemoteResume()",start);
   assert(start>=0&&end>start);
-  let resumeReads=0;
+  let resumeReads=0,telemetryReads=0;
   const target={mediaInfo:{...base,durationSeconds:0},freshState:""};
   const context=vm.createContext({
     core:{status:{duration:0}},currentMedia:target,
@@ -90,6 +90,7 @@ function boot({runtimes={199700:30,239156:38},candidates=[oldShow,newShow]}={}){
       return {status:"ok",traktId:239156,progress:null};}},
     currentResumeStatus:()=>({status:"ready",blocked:false,message:"ok"}),
     resyncCurrentPlayback(){},
+    resolvePreflightStatus(t,g,info,id){assert.equal(t,target);assert.equal(g,target.resumeGate);assert.equal(info,target.mediaInfo);assert.equal(id,239156);telemetryReads++;},
     Number,Math,Date
   });
   vm.runInContext(source.slice(start,end),context);
@@ -101,6 +102,7 @@ function boot({runtimes={199700:30,239156:38},candidates=[oldShow,newShow]}={}){
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(target.resumeAwaitingDuration,false);
   assert.equal(resumeReads,1,"Read-only resume triggered after actual runtime arrived");
+  assert.equal(telemetryReads,1,"Telemetry is initiated only after exact preflight");
   assert(source.includes("if(currentMedia.resumeAwaitingDuration && currentSnapshot.duration>=120)"),
     "Live IINA events must retry a duration-pending resume gate");
   console.log("Fired Up! Trakt exact runtime/Cache/Resume 1997 vs 2026 PASS");
