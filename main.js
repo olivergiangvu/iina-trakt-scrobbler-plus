@@ -15,7 +15,7 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.13-beta.2";
+var PLUGIN_VERSION = "0.2.13-beta.3";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
 peerIdentity.suspend();
@@ -460,6 +460,7 @@ function beginResumeCheck(target) {
   target.resumeAwaitingDuration=false;
   var gate=resumeProtection.create();
   target.resumeGate=gate;
+  target.peerStatusProof=null;
   var inspectedInfo=target.mediaInfo;
   queueSidebarRefresh(false);
   (async function() {
@@ -483,6 +484,7 @@ function beginResumeCheck(target) {
     if (!current.blocked) {
       resyncCurrentPlayback("Trakt resume preflight cleared; safe to scrobble");
     }
+    if(target.resumeVerifiedTraktId>0) void resolvePreflightStatus(target,gate,inspectedInfo,target.resumeVerifiedTraktId);
   })();
 }
 function restoreRemoteResume() {
@@ -1247,20 +1249,37 @@ var peerStatusActive=false,peerStatusPublished=false,peerStatusGeneration=0;
 function stopPeerStatus(){
   ++peerStatusGeneration;peerStatusActive=false;peerStatusPublished=false;
 }
+// One bounded, read-only canonical lookup per successful preflight, not per tick.
+async function resolvePreflightStatus(target,gate,info,traktId){
+  if(currentMedia!==target||target.resumeGate!==gate||target.mediaInfo!==info||iptvPlayback)return;
+  if(!target.manuallyCorrected&&target.freshState==="verified"&&peerIdentity.identity({kind:info.type,tmdb:Number(info.tmdb),imdb:info.imdb,season:info.season,episode:info.episode}))return;
+  try{
+    var id=await trakt.getPlaybackStatusIdentity(info,traktId);
+    if(currentMedia!==target||target.resumeGate!==gate||target.mediaInfo!==info||target.resumeVerifiedTraktId!==traktId||iptvPlayback)return;
+    id=peerIdentity.identity(id);
+    if(id)target.peerStatusProof={gate:gate,info:info,traktId:traktId,identity:id};
+  }catch(e){/* Advisory lookup failure must never affect resume or tracking. */}
+}
 function publishPeerStatus(){
   if(!peerStatusActive)return;
   try{
     var d=currentMedia&&currentMedia.mediaInfo,source=currentMedia&&currentMedia.source;
     var path=String(iina.mpv.getString("path")||"");
-    var id=null;
+    var id=null,provenance="";
     if(peerStatusActive&&d&&!iptvPlayback&&source&&path&&(source.path||source.url)===path){
       // After manual correction, the original parsed IDs may no longer describe
       // the corrected item. Only use the independently verified explicit claim.
       if(currentMedia.manuallyCorrected){
         var confirmed=peerIdentity.read(iina.mpv,"trakt");
         id=confirmed?confirmed.identity:null;
+        if(id)provenance="manual";
       }else if(currentMedia.freshState==="verified"){
-        id={kind:d.type,tmdb:Number(d.tmdb),imdb:d.imdb,season:d.season,episode:d.episode};
+        id=peerIdentity.identity({kind:d.type,tmdb:Number(d.tmdb),imdb:d.imdb,season:d.season,episode:d.episode});
+        if(id)provenance="fresh-verified";
+      }
+      var proof=currentMedia.peerStatusProof;
+      if(!id&&proof&&proof.gate===currentMedia.resumeGate&&proof.info===d&&proof.traktId===currentMedia.resumeVerifiedTraktId){
+        id=proof.identity;provenance="preflight-verified";
       }
     }
     var snap=id&&peerIdentity.snapshot(iina.mpv);
@@ -1272,7 +1291,7 @@ function publishPeerStatus(){
       resume.status==="protected"?"protected":api.mode!=="online"?"deferred":
       resume.blocked?(resume.status==="unavailable"?"failed":"checking"):"ready";
     peerStatusPublished=peerIdentity.publishStatus(iina.mpv,snap,{identity:id,
-      provenance:currentMedia.manuallyCorrected?"manual":"fresh-verified",state:state,
+      provenance:provenance,state:state,
       resumePercent:resume.resumePercent});
   }catch(e){if(peerStatusPublished){peerIdentity.clearStatus(iina.mpv);peerStatusPublished=false;}}
 }
