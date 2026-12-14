@@ -345,6 +345,7 @@ function cloneCorrectionState(state) {
   return {
     active: !!source.active,
     busy: !!source.busy,
+    peerReviewKey: String(source.peerReviewKey||""),
     query: String(source.query || ""),
     reference: String(source.reference || ""),
     error: String(source.error || ""),
@@ -883,6 +884,7 @@ function bindSidebarMessaging() {
 
   sidebar.onMessage("change_correction_kind", function(payload) {
     peerReview=null;
+    correctionState.peerReviewKey="";
     var kind = payload && payload.kind === "episode" ? "episode" : "movie";
     authActionChain = authActionChain.then(function() {
       if (!currentMedia || !currentMedia.mediaInfo || !correctionState.active) return;
@@ -948,8 +950,10 @@ function bindSidebarMessaging() {
       return;
     }
 
+    var targetAtClick=currentMedia,reviewAtClick=String(payload&&payload.peerReviewKey||"");
     log("Sidebar requested correction apply " + traktId);
     authActionChain = authActionChain.then(function() {
+      if(targetAtClick!==currentMedia||reviewAtClick!==String(peerReview&&peerReview.key||""))return;
       return applyCorrectionChoice(traktId, season, episode);
     }).catch(function(error) {
       log("Sidebar correction apply failed: " + errStr(error));
@@ -1048,6 +1052,7 @@ function handleManualSignOut() {
 
 async function openCorrectionFlow(query) {
   peerReview=null;
+  correctionState.peerReviewKey="";
   if (!currentMedia || !currentMedia.mediaInfo) {
     return;
   }
@@ -1075,6 +1080,7 @@ async function openCorrectionFlow(query) {
 
 async function searchCorrectionFlow(query) {
   peerReview=null;
+  correctionState.peerReviewKey="";
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1148,6 +1154,7 @@ async function searchCorrectionFlow(query) {
 
 async function lookupCorrectionReference(reference) {
   peerReview=null;
+  correctionState.peerReviewKey="";
   if (!currentMedia || !currentMedia.mediaInfo) {
     resetCorrectionState();
     queueSidebarRefresh(false);
@@ -1275,7 +1282,7 @@ async function useEpisodePeer(claim){
     importantOsd("EP+ match could not be verified");return;
   }
   peerReview={key:peerIdentity.claimKey(peer),target:target,trakt:checked.trakt,kind:v.kind,season:v.season,episode:v.episode};
-  correctionState={active:true,busy:false,query:checked.title,reference:String(checked.trakt),error:"",
+  correctionState={active:true,busy:false,peerReviewKey:peerReview.key,query:checked.title,reference:String(checked.trakt),error:"",
     mediaLabel:correctionMediaLabel(),mediaKey:currentMediaKey(),kind:v.kind,
     season:v.kind==="episode"?String(v.season):"",episode:v.kind==="episode"?String(v.episode):"",
     results:[{trakt:checked.trakt,kind:v.kind,title:checked.title,year:checked.year,
