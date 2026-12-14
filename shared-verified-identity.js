@@ -79,7 +79,7 @@ const statusSlot="user-data/iina-plus-status-v1/trakt";
 const statusTtl=8000;
 function clearStatus(mpv){if(suspended)return;try{mpv.set(statusSlot,"");}catch(e){}}
 function statusValue(x){
-  if(!x||!["fresh-verified","manual"].includes(x.provenance))return null;
+  if(!x||!["fresh-verified","manual","preflight-verified"].includes(x.provenance))return null;
   const id=identity(x.identity);
   if(!id||!["disabled","disconnected","protected","checking","queued","deferred","failed","ready"].includes(x.state))return null;
   const p=x.resumePercent;
@@ -89,7 +89,7 @@ function statusValue(x){
 function publishStatus(mpv,source,x,now=Date.now()){
   const v=statusValue(x);
   if(!v||!same(source,snapshot(mpv))){clearStatus(mpv);return false;}
-  try{mpv.set(statusSlot,JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v}));return true;}catch(e){return false;}
+  try{const raw=JSON.stringify({schema:1,source,issued:now,expires:now+statusTtl,value:v});mpv.set(statusSlot,raw);return mpv.getString(statusSlot)===raw;}catch(e){return false;}
 }
 function readStatus(mpv,local,now=Date.now()){
   if(suspended)return null;
