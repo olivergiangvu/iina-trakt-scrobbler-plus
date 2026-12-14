@@ -15,9 +15,10 @@ var trakt = require("./trakt.js");
 var trustedSeriesAliases = require("./trusted-series-aliases.js");
 var aioIdentitySidecar = require("./aio-identity-sidecar.js");
 var debugLogBuffer = require("./debug-log-buffer.js");
-var PLUGIN_VERSION = "0.2.13-beta.1";
+var PLUGIN_VERSION = "0.2.13-beta.2";
 var peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
+peerIdentity.suspend();
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"trakt");}
 var DEBUG_LOG_PATH = "@data/debug.log";
 var MAX_DEBUG_LOG_CHARS = 200000;
@@ -1244,9 +1245,10 @@ function localPeerIdentity(){
 // Local, advisory telemetry. Do not use this channel in any matching or writer.
 var peerStatusActive=false,peerStatusPublished=false,peerStatusGeneration=0;
 function stopPeerStatus(){
-  ++peerStatusGeneration;peerStatusActive=false;peerStatusPublished=false;peerIdentity.clearStatus(iina.mpv);
+  ++peerStatusGeneration;peerStatusActive=false;peerStatusPublished=false;
 }
 function publishPeerStatus(){
+  if(!peerStatusActive)return;
   try{
     var d=currentMedia&&currentMedia.mediaInfo,source=currentMedia&&currentMedia.source;
     var path=String(iina.mpv.getString("path")||"");
@@ -2653,6 +2655,8 @@ event.on("iina.window-loaded", wrapEvent("iina.window-loaded", function() {
 
 event.on("iina.file-loaded", wrapEvent("iina.file-loaded", function() {
   stopPeerStatus();
+  peerIdentity.resume();
+  peerIdentity.clearStatus(iina.mpv);
   invalidatePeer();
   var generation=peerStatusGeneration;
   return Promise.resolve(handleFileLoaded()).then(function(){if(generation===peerStatusGeneration)peerStatusActive=!!currentMedia;});
@@ -2671,6 +2675,7 @@ event.on("mpv.duration.changed", wrapEvent("mpv.duration.changed", function() {
 }));
 
 event.on("mpv.end-file", wrapEvent("mpv.end-file", function() {
+  peerIdentity.suspend();
   stopPeerStatus();
   invalidatePeer();
   return finalizeCurrentMedia("end-file");
@@ -2679,6 +2684,7 @@ event.on("mpv.end-file", wrapEvent("mpv.end-file", function() {
 // This fires before the IINA player window is torn down. Save stop checkpoint
 // synchronously so that an interrupted network request is replayed next launch.
 event.on("iina.window-will-close", wrapEvent("iina.window-will-close", function() {
+  peerIdentity.suspend();
   stopPeerStatus();
   invalidatePeer();
   if (playbackState.prevSnapshot && playbackState.prevSnapshot.state !== monitor.State.Stopped) {
@@ -2699,7 +2705,11 @@ event.on("iina.window-will-close", wrapEvent("iina.window-will-close", function(
 // Additional late safety net for IINA builds that skip the window lifecycle
 // event during process shutdown. The journal prevents loss across teardown.
 event.on("mpv.shutdown", wrapEvent("mpv.shutdown", function() {
+  peerIdentity.suspend();
+  ++peerGeneration;++aioIdentityRetryGeneration;
   stopPeerStatus();
+  if(pollTimer!==null){clearInterval(pollTimer);pollTimer=null;}
+  if(uiPollTimer!==null){clearInterval(uiPollTimer);uiPollTimer=null;}
   debugLog.flush();
   return Promise.resolve(finalizeCurrentMedia("mpv.shutdown")).finally(function() {
     debugLog.flush();
