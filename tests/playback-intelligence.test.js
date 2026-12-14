@@ -92,3 +92,20 @@ p.suspend();assert.equal(p.inspectStatus(dead,id,t).reason,"transport-suspended"
 console.log("PASS: bounded receiver diagnostics preserve identity and teardown safeguards");
 assert(main.includes('peerStatusDiagnostic=peerStatusPublished?"published":"mpv-write-not-confirmed"'));
 assert(main.includes('peerStatusDiagnostic: peerStatusDiagnostic'));
+
+ // Real mpv NODE getString serializes string nodes as JSON strings.
+ const node=mock(),nativeGet=node.getString;
+ node.getString=k=>k.startsWith("user-data/")&&Object.hasOwn(node.props,k)?JSON.stringify(node.props[k]):nativeGet(k);
+ assert(p.publishStatus(node,p.snapshot(node),value,t));
+ assert.equal(p.inspectStatus(node,id,t+1).reason,"received");
+ assert.equal(p.readStatus(node,id,t+1).resumePercent,42);
+ assert(p.publish(node,"episode",p.snapshot(node),{...id,label:'Unicode 漢字 "quote" \\ slash'},t));
+ assert.equal(p.read(node,"episode",t+1).identity.tmdb,32);
+ assert.equal(p.read(node,"episode",t+1).label,'Unicode 漢字 "quote" \\ slash');
+ assert.equal(p.readStatus(node,id,t+8000),null);
+ assert.equal(p.readStatus(node,{...id,episode:99},t+1).state,"conflict");
+ node.props["user-data/iina-plus-status-v1/trakt"]=JSON.stringify(node.props["user-data/iina-plus-status-v1/trakt"]);
+ assert.equal(p.inspectStatus(node,id,t+1).reason,"invalid-record","reject nested encoding beyond one wire layer");
+ p.clearStatus(node);assert.equal(p.inspectStatus(node,id,t+1).reason,"no-peer-record");
+ p.clear(node,"episode");assert.equal(p.read(node,"episode",t+1),null);
+ console.log("PASS: real mpv NODE serialized string transport, readback, Unicode, expiry, conflict and clear");
