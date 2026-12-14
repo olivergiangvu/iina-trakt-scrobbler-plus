@@ -1,6 +1,6 @@
 # User guide — Trakt Scrobbler Plus
 
-[Home](../README.md) · [Stable downloads](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.11)
+[Home](../README.md) · [Stable downloads](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus/releases/tag/v0.2.12)
 
 ## 1. Connect and verify
 
@@ -26,6 +26,10 @@ The plugin works without a HomeDocker server. For authenticated identity context
 ## 4. Optional shared identity with Episode Info+
 
 With Episode Info Plus v1.3.8 or later, manually confirm a title in EP+, then choose **Use confirmed Episode Info+ match** in the Trakt+ menu in the same player within five minutes. Review the independently verified result and Apply in Manual Correction. For the reverse direction, apply a correction in Trakt+, then choose **Use confirmed Trakt+ match** in EP+. Resume protection remains active; neither plugin shares credentials or raw playback URLs. No automatic cross-plugin adoption or history repair occurs. See [Shared Identity guide](SHARED-IDENTITY.md).
+
+### Assisted matching
+
+A confirmed match from the other Plus plugin appears automatically in the sidebar for the same playback entry. The card distinguishes available, matching and differing identities. Select **Verify & review** to request independent provider verification. Review the exact movie or episode and Apply before a Trakt override is accepted. Expired or changed peer claims must be verified again. Discovery itself uses local player data, not background provider requests. The five-minute claim lifetime remains unchanged.
 
 ## 5. Updates and troubleshooting
 
