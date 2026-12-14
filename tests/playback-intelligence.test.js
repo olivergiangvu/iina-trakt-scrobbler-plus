@@ -56,3 +56,25 @@ console.log("PASS: publisher refuses IPTV, stale lifecycle and unproved manual s
  assert(main.includes('peerIdentity.suspend();'));
  assert(main.includes('peerIdentity.resume();'));
  console.log("PASS: no native property reads or writes after teardown; file-loaded can resume transport");
+
+assert(p.publishStatus(m,p.snapshot(m),{...value,provenance:"preflight-verified"},t+4));
+assert.equal(p.readStatus(m,id,t+5).provenance,"preflight-verified");
+const noWrite=mock();noWrite.set=()=>{};
+assert.equal(p.publishStatus(noWrite,p.snapshot(noWrite),value,t+4),false,"silent native rejection must not report success");
+
+ctx.iptvPlayback=null;ctx.peerStatusActive=true;
+const ordinary=ctx.currentMedia;ordinary.freshState="";ordinary.manuallyCorrected=false;ordinary.resumeGate={};ordinary.resumeVerifiedTraktId=91;
+ordinary.peerStatusProof={gate:ordinary.resumeGate,info:ordinary.mediaInfo,traktId:91,identity:id};
+ctx.publishPeerStatus();assert.equal(sent.at(-1).provenance,"preflight-verified");
+const count=sent.length;ordinary.resumeGate={};ctx.publishPeerStatus();assert.equal(sent.length,count,"old preflight must not publish after new gate");
+ordinary.peerStatusProof=null;
+let releaseLookup;ctx.trakt.getPlaybackStatusIdentity=()=>new Promise(r=>releaseLookup=r);
+(async()=>{
+ const gate=ordinary.resumeGate,info=ordinary.mediaInfo;
+ const lookup=ctx.resolvePreflightStatus(ordinary,gate,info,91);
+ ordinary.resumeGate={};releaseLookup(id);await lookup;
+ assert.equal(ordinary.peerStatusProof,null,"late preflight result discarded");
+ const valid=ctx.resolvePreflightStatus(ordinary,ordinary.resumeGate,info,91);releaseLookup(id);await valid;
+ assert.equal(ordinary.peerStatusProof.identity.tmdb,32);
+ console.log("PASS: ordinary matched playback telemetry and stale preflight protection");
+})().catch(e=>{console.error(e);process.exitCode=1});
